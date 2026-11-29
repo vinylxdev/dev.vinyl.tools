@@ -1,6 +1,6 @@
 {
   "name": "dev.vinyl.tools",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Vinyl's Unity Tools",
   "description": "Bunch of dumb tools I've made to make my life easier.",
   "unity": "2022.3",
