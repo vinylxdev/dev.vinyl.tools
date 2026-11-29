@@ -1,4 +1,8 @@
-# 🗿
+# Vinyl's Unity Tools
 
-Some tools I made to make my life not painful in Unity.
-Usually my own implementation of other existing things to make them work how I need them to.
+Install using VCC or ALCOM using my [repository](https://www.vinyl.dev/projects#vpm-title) link:
+```
+https://www.vinyl.dev/vpm/index.json
+```
+
+Some tools I made to make my life not painful in Unity. Usually my own implementation of other existing things to make them work how I need them to.

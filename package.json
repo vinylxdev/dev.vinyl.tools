@@ -1,12 +1,9 @@
 {
-  "name": "vinyl.vinyltools",
-  "displayName": "Vinyl's Unity Tools",
+  "name": "dev.vinyl.tools",
   "version": "1.0.1",
-  "description": "Bunch of dumb tools I've made to make life easier.",
-  "gitDependencies": {},
-  "vpmDependencies": {},
-  "legacyFolders": {},
-  "legacyFiles": {},
-  "localPath": ".\\Packages\\vinyl.vinyltools",
-  "type": "tool"
+  "displayName": "Vinyl's Unity Tools",
+  "description": "Bunch of dumb tools I've made to make my life easier.",
+  "unity": "2022.3",
+  "author": { "name": "Vinyl", "url": "https://www.vinyl.dev" },
+  "vpmDependencies": { "com.vrchat.avatars": ">=3.7.0" }
 }
