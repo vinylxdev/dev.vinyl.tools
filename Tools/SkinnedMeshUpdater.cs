@@ -1,41 +1,39 @@
-// Vinyl 2023.
+// Vinyl - vinyl.dev
 
-using UnityEngine;
 using UnityEditor;
+using UnityEngine;
 
 #if UNITY_EDITOR
 namespace Vinyl
 {
     public class SkinnedMeshUpdater : EditorWindow
     {
-        private SkinnedMeshRenderer TargetMesh;
-        private Transform RootBone;
+        private SkinnedMeshRenderer targetMesh;
+        private Transform rootBone;
         private bool bIncludeInactive;
 
-        private GUIContent StatusContent = new GUIContent("Waiting...");
-        private string StatusText = "Waiting...";
-        private Vector2 ScrollPosition = Vector2.zero;
+        private readonly GUIContent statusContent = new GUIContent("Waiting...");
+        private string statusText = "Waiting...";
+        private Vector2 scrollPosition = Vector2.zero;
 
         [MenuItem("Tools/Vinyl/Skinned Mesh Updater", false, 0)]
         public static void OpenWindow()
         {
-            SkinnedMeshUpdater Window = GetWindow<SkinnedMeshUpdater>();
-            Window.titleContent = new GUIContent("Skinned Mesh Updater");
+            SkinnedMeshUpdater window = GetWindow<SkinnedMeshUpdater>();
+            window.titleContent = new GUIContent("Skinned Mesh Updater");
         }
 
         private void OnGUI()
         {
-            // Init properties.
-            TargetMesh = EditorGUILayout.ObjectField("Target", TargetMesh, typeof(SkinnedMeshRenderer), true) as SkinnedMeshRenderer;
-            RootBone = EditorGUILayout.ObjectField("RootBone", RootBone, typeof(Transform), true) as Transform;
+            targetMesh = EditorGUILayout.ObjectField("Target", targetMesh, typeof(SkinnedMeshRenderer), true) as SkinnedMeshRenderer;
+            rootBone = EditorGUILayout.ObjectField("RootBone", rootBone, typeof(Transform), true) as Transform;
 
             bIncludeInactive = EditorGUILayout.Toggle("Include Inactive", bIncludeInactive);
 
-            // Check if properties are set.
-            GUI.enabled = (TargetMesh != null && RootBone != null);
+            GUI.enabled = (targetMesh != null && rootBone != null);
             if (!GUI.enabled)
             {
-                StatusText = "Add a target SkinnedMeshRenderer and a root bone.";
+                statusText = "Add a target SkinnedMeshRenderer and a root bone.";
             }
 
             if (GUILayout.Button("Update Skinned Mesh Renderer"))
@@ -43,81 +41,80 @@ namespace Vinyl
                 ProcessBones();
             }
 
-            StatusContent.text = StatusText;
+            statusContent.text = statusText;
             EditorStyles.label.wordWrap = true;
 
-            ScrollPosition = GUILayout.BeginScrollView(ScrollPosition, false, true);
-            GUILayout.Label(StatusContent);
+            scrollPosition = GUILayout.BeginScrollView(scrollPosition, false, true);
+            GUILayout.Label(statusContent);
             GUILayout.EndScrollView();
         }
 
         private void ProcessBones()
         {
-            StatusText = "Processing bones..." + System.Environment.NewLine;
+            statusText = "Processing bones..." + System.Environment.NewLine;
 
-            string RootName = TargetMesh.rootBone != null ? TargetMesh.rootBone.name : "";
-            Transform NewRoot = null;
+            string rootName = targetMesh.rootBone != null ? targetMesh.rootBone.name : "";
+            Transform newRoot = null;
 
-            Transform[] NewBones = new Transform[TargetMesh.bones.Length];
-            Transform[] ExistingBones = RootBone.GetComponentsInChildren<Transform>(bIncludeInactive);
-            int MissingBones = 0;
+            var newBones = new Transform[targetMesh.bones.Length];
+            Transform[] existingBones = rootBone.GetComponentsInChildren<Transform>(bIncludeInactive);
+            int missingBones = 0;
 
-            // Reassign new bones
-            for (int Index = 0; Index < TargetMesh.bones.Length; Index++)
+            for (int index = 0; index < targetMesh.bones.Length; index++)
             {
-                if (TargetMesh.bones[Index] == null)
+                if (targetMesh.bones[index] == null)
                 {
-                    StatusText += System.Environment.NewLine;
-                    StatusText += "WARNING: Do not delete the old bones before the skinned mesh is processed!";
+                    statusText += System.Environment.NewLine;
+                    statusText += "WARNING: Do not delete the old bones before the skinned mesh is processed!";
                     Debug.Log("WARNING: Do not delete the old bones before the skinned mesh is processed!");
 
-                    MissingBones++;
+                    missingBones++;
 
                     continue;
                 }
 
-                string BoneName = TargetMesh.bones[Index].name;
+                string boneName = targetMesh.bones[index].name;
                 bool bFound = false;
 
-                foreach (Transform NewBone in ExistingBones)
+                foreach (Transform newBone in existingBones)
                 {
-                    if (NewBone.name == RootName)
+                    if (newBone.name == rootName)
                     {
-                        NewRoot = NewBone;
+                        newRoot = newBone;
                     }
 
-                    if (NewBone.name == BoneName)
+                    if (newBone.name == boneName)
                     {
-                        StatusText += System.Environment.NewLine;
-                        StatusText += "Found bone: " + NewBone.name;
+                        statusText += System.Environment.NewLine;
+                        statusText += "Found bone: " + newBone.name;
 
-                        NewBones[Index] = NewBone;
+                        newBones[index] = newBone;
                         bFound = true;
                     }
                 }
 
                 if (!bFound)
                 {
-                    StatusText += System.Environment.NewLine;
-                    StatusText += "Missing bone: " + BoneName;
-                    Debug.Log("Missing bone: " + BoneName);
+                    statusText += System.Environment.NewLine;
+                    statusText += "Missing bone: " + boneName;
+                    Debug.Log("Missing bone: " + boneName);
 
-                    MissingBones++;
+                    missingBones++;
                 }
             }
 
-            TargetMesh.bones = NewBones;
-            StatusText += System.Environment.NewLine;
-            StatusText += System.Environment.NewLine;
-            StatusText += "Done! Missing bones: " + MissingBones;
+            targetMesh.bones = newBones;
+            statusText += System.Environment.NewLine;
+            statusText += System.Environment.NewLine;
+            statusText += "Done! Missing bones: " + missingBones;
 
-            if (NewRoot != null)
+            if (newRoot != null)
             {
-                StatusText += System.Environment.NewLine;
-                StatusText += System.Environment.NewLine;
-                StatusText += "Setting " + RootName + " as root bone.";
+                statusText += System.Environment.NewLine;
+                statusText += System.Environment.NewLine;
+                statusText += "Setting " + rootName + " as root bone.";
 
-                TargetMesh.rootBone = NewRoot;
+                targetMesh.rootBone = newRoot;
             }
         }
     }

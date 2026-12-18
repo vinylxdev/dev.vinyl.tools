@@ -1,0 +1,16 @@
+{
+    "name": "dev.vinyl.tools.Editor.Tests",
+    "references": ["dev.vinyl.tools.Editor", "VRC.SDK3A"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "VRCSDK3A.dll", "VRCSDKBase.dll"],
+    "defineConstraints": ["VINYL_NATIVE_FACE_TRACKING"],
+    "versionDefines": [
+        {
+            "name": "com.vrchat.avatars",
+            "expression": "3.10.6",
+            "define": "VINYL_NATIVE_FACE_TRACKING"
+        }
+    ]
+}
