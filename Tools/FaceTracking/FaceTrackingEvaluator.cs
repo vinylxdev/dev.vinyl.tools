@@ -21,6 +21,8 @@ namespace Vinyl.FaceTracking
         internal readonly Dictionary<string, float> BlendshapeValues = new Dictionary<string, float>(StringComparer.Ordinal);
         internal readonly Dictionary<string, float> SetWeights = new Dictionary<string, float>(StringComparer.Ordinal);
         internal readonly float[] BehaviorValues;
+        internal Vector2 LeftEyeLook { get; private set; }
+        internal Vector2 RightEyeLook { get; private set; }
         private readonly Dictionary<string, float> minimums = new Dictionary<string, float>(StringComparer.Ordinal);
         private readonly Dictionary<string, float> maximums = new Dictionary<string, float>(StringComparer.Ordinal);
         private readonly Descriptor descriptor;
@@ -150,6 +152,8 @@ namespace Vinyl.FaceTracking
             minimums.Clear();
             maximums.Clear();
             Array.Clear(BehaviorValues, 0, BehaviorValues.Length);
+            LeftEyeLook = Vector2.zero;
+            RightEyeLook = Vector2.zero;
             if (!descriptor.enableFaceTracking)
             {
                 return;
@@ -159,6 +163,13 @@ namespace Vinyl.FaceTracking
             {
                 inputs[i] = IsInputEnabled(i, descriptor) && i < rawInputs.Length ? Clamp(rawInputs[i], 0f, 1f) : 0f;
             }
+
+            LeftEyeLook = new Vector2(
+                inputs[(int)Descriptor.FaceTrackingKey.EyeLookInLeft] - inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutLeft],
+                inputs[(int)Descriptor.FaceTrackingKey.EyeLookUpLeft] - inputs[(int)Descriptor.FaceTrackingKey.EyeLookDownLeft]);
+            RightEyeLook = new Vector2(
+                inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutRight] - inputs[(int)Descriptor.FaceTrackingKey.EyeLookInRight],
+                inputs[(int)Descriptor.FaceTrackingKey.EyeLookUpRight] - inputs[(int)Descriptor.FaceTrackingKey.EyeLookDownRight]);
 
             if (descriptor.faceTrackingBlendshapesSetList != null)
             {
@@ -279,7 +290,12 @@ namespace Vinyl.FaceTracking
                 }
 
                 float multiplier = multipliers != null && i < multipliers.Length ? multipliers[i] : 1f;
-                Max(BlendshapeValues, names[i], Clamp(inputs[start + i] * multiplier * weight, 0f, 1f));
+                int index = start + i;
+                bool bIsBoneGaze = descriptor.enableEyeLook
+                    && descriptor.customEyeLookSettings.eyeGazeMode == Descriptor.CustomEyeLookSettings.EyeGazeMode.BoneRotation
+                    && index >= (int)Descriptor.FaceTrackingKey.EyeLookOutRight
+                    && index <= (int)Descriptor.FaceTrackingKey.EyeLookDownLeft;
+                Max(BlendshapeValues, names[i], bIsBoneGaze ? 0f : Clamp(inputs[index] * multiplier * weight, 0f, 1f));
             }
         }
 

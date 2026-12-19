@@ -81,6 +81,157 @@ namespace Vinyl.Tests
             return evaluator;
         }
 
+        private void ConfigureEyes(Descriptor.CustomEyeLookSettings.EyeGazeMode mode = Descriptor.CustomEyeLookSettings.EyeGazeMode.Both)
+        {
+            var left = new GameObject("Left eye").transform;
+            var right = new GameObject("Right eye").transform;
+            left.SetParent(root.transform);
+            right.SetParent(root.transform);
+            left.localRotation = Quaternion.Euler(7f, 11f, 13f);
+            right.localRotation = Quaternion.Euler(-3f, -5f, -9f);
+            Quaternion neutralLeft = Quaternion.Euler(3f, 14f, -8f);
+            Quaternion neutralRight = Quaternion.Euler(-5f, -11f, 6f);
+            avatar.enableEyeLook = true;
+            avatar.customEyeLookSettings = new Descriptor.CustomEyeLookSettings
+            {
+                eyeGazeMode = mode,
+                leftEye = left,
+                rightEye = right,
+                eyesLookingStraight = EyePose(neutralLeft, neutralRight),
+                eyesLookingUp = EyePose(neutralLeft * Quaternion.Euler(-20f, 0f, 0f), neutralRight * Quaternion.Euler(-25f, 0f, 0f)),
+                eyesLookingDown = EyePose(neutralLeft * Quaternion.Euler(15f, 0f, 0f), neutralRight * Quaternion.Euler(18f, 0f, 0f)),
+                eyesLookingLeft = EyePose(neutralLeft * Quaternion.Euler(0f, -30f, 0f), neutralRight * Quaternion.Euler(0f, -35f, 0f)),
+                eyesLookingRight = EyePose(neutralLeft * Quaternion.Euler(0f, 32f, 0f), neutralRight * Quaternion.Euler(0f, 28f, 0f))
+            };
+        }
+
+        private static Descriptor.CustomEyeLookSettings.EyeRotations EyePose(Quaternion left, Quaternion right)
+            => new Descriptor.CustomEyeLookSettings.EyeRotations { left = left, right = right, linked = false };
+
+        [Test]
+        public void EyeDirectionsClampInputsCancelOppositesAndReset()
+        {
+            avatar.useAllTrackingKeys = false;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutLeft] = 2f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookInLeft] = 0.25f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookUpLeft] = float.NaN;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookDownLeft] = -1f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutRight] = 0.6f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookInRight] = 0.6f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookUpRight] = 0.8f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookDownRight] = 0.3f;
+            FaceTrackingEvaluator evaluator = Evaluate();
+            Assert.That(evaluator.LeftEyeLook, Is.EqualTo(new Vector2(-0.75f, 0f)));
+            Assert.That(evaluator.RightEyeLook, Is.EqualTo(new Vector2(0f, 0.5f)));
+            evaluator.Evaluate(Array.Empty<float>());
+            Assert.That(evaluator.LeftEyeLook, Is.EqualTo(Vector2.zero));
+            Assert.That(evaluator.RightEyeLook, Is.EqualTo(Vector2.zero));
+            evaluator.Evaluate(inputs);
+            avatar.enableFaceTracking = false;
+            evaluator.Evaluate(inputs);
+            Assert.That(evaluator.LeftEyeLook, Is.EqualTo(Vector2.zero));
+            Assert.That(evaluator.RightEyeLook, Is.EqualTo(Vector2.zero));
+        }
+
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookOutLeft, true, "eyesLookingLeft")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookInLeft, true, "eyesLookingRight")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookUpLeft, true, "eyesLookingUp")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookDownLeft, true, "eyesLookingDown")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookOutRight, false, "eyesLookingRight")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookInRight, false, "eyesLookingLeft")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookUpRight, false, "eyesLookingUp")]
+        [TestCase(Descriptor.FaceTrackingKey.EyeLookDownRight, false, "eyesLookingDown")]
+        public void PreviewDrivesEachEyeToItsConfiguredPoseAndRestoresRotations(Descriptor.FaceTrackingKey key, bool bIsLeft, string poseName)
+        {
+            ConfigureEyes();
+            Descriptor.CustomEyeLookSettings settings = avatar.customEyeLookSettings;
+            Quaternion originalLeft = settings.leftEye.localRotation;
+            Quaternion originalRight = settings.rightEye.localRotation;
+            var pose = (Descriptor.CustomEyeLookSettings.EyeRotations)typeof(Descriptor.CustomEyeLookSettings).GetField(poseName).GetValue(settings);
+            inputs[(int)key] = 1f;
+            FaceTrackingEvaluator evaluator = Evaluate();
+            using (var preview = new FaceTrackingPreview(avatar, evaluator, () => { }))
+            {
+                preview.Apply(evaluator);
+                Assert.That(Quaternion.Angle(settings.leftEye.localRotation, bIsLeft ? pose.left : settings.eyesLookingStraight.left), Is.LessThan(0.05f));
+                Assert.That(Quaternion.Angle(settings.rightEye.localRotation, bIsLeft ? settings.eyesLookingStraight.right : pose.right), Is.LessThan(0.05f));
+            }
+
+            Assert.That(Quaternion.Angle(settings.leftEye.localRotation, originalLeft), Is.LessThan(0.05f));
+            Assert.That(Quaternion.Angle(settings.rightEye.localRotation, originalRight), Is.LessThan(0.05f));
+            Assert.That(AnimationMode.InAnimationMode(), Is.False);
+        }
+
+        [Test]
+        public void PreviewCombinesPartialHorizontalAndVerticalGazeAndResetsToNeutral()
+        {
+            ConfigureEyes();
+            Descriptor.CustomEyeLookSettings settings = avatar.customEyeLookSettings;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutLeft] = 0.5f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookUpLeft] = 0.5f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutRight] = 1f;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookDownRight] = 1f;
+            FaceTrackingEvaluator evaluator = Evaluate();
+            using (var preview = new FaceTrackingPreview(avatar, evaluator, () => { }))
+            {
+                preview.Apply(evaluator);
+                Quaternion expectedLeft = settings.eyesLookingStraight.left * Quaternion.Euler(0f, -15f, 0f) * Quaternion.Euler(-10f, 0f, 0f);
+                Quaternion expectedRight = settings.eyesLookingStraight.right * Quaternion.Euler(0f, 28f, 0f) * Quaternion.Euler(18f, 0f, 0f);
+                Assert.That(Quaternion.Angle(settings.leftEye.localRotation, expectedLeft), Is.LessThan(0.05f));
+                Assert.That(Quaternion.Angle(settings.rightEye.localRotation, expectedRight), Is.LessThan(0.05f));
+                Array.Clear(inputs, 0, inputs.Length);
+                evaluator.Evaluate(inputs);
+                preview.Apply(evaluator);
+                Assert.That(Quaternion.Angle(settings.leftEye.localRotation, settings.eyesLookingStraight.left), Is.LessThan(0.05f));
+                Assert.That(Quaternion.Angle(settings.rightEye.localRotation, settings.eyesLookingStraight.right), Is.LessThan(0.05f));
+            }
+        }
+
+        [TestCase(true, Descriptor.CustomEyeLookSettings.EyeGazeMode.BoneRotation, true, 0f)]
+        [TestCase(true, Descriptor.CustomEyeLookSettings.EyeGazeMode.FaceTracking, false, 1f)]
+        [TestCase(true, Descriptor.CustomEyeLookSettings.EyeGazeMode.Both, true, 1f)]
+        [TestCase(false, Descriptor.CustomEyeLookSettings.EyeGazeMode.BoneRotation, false, 1f)]
+        public void PreviewRespectsEyeLookAndGazeMode(bool bEnableEyeLook, Descriptor.CustomEyeLookSettings.EyeGazeMode mode, bool bRotateBones, float shapeWeight)
+        {
+            ConfigureEyes(mode);
+            avatar.enableEyeLook = bEnableEyeLook;
+            Descriptor.CustomEyeLookSettings settings = avatar.customEyeLookSettings;
+            Quaternion originalLeft = settings.leftEye.localRotation;
+            Descriptor.FaceTrackingBlendshapesSet set = Set("Gaze", 1f);
+            set.faceTrackingBlendshapeNames[Jaw] = null;
+            set.faceTrackingBlendshapeNames[(int)Descriptor.FaceTrackingKey.EyeLookOutLeft] = "Face";
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutLeft] = 1f;
+            FaceTrackingEvaluator evaluator = Evaluate();
+            Assert.That(evaluator.BlendshapeValues["Face"], Is.EqualTo(shapeWeight));
+            using (var preview = new FaceTrackingPreview(avatar, evaluator, () => { }))
+            {
+                preview.Apply(evaluator);
+                Assert.That(Quaternion.Angle(settings.leftEye.localRotation, bRotateBones ? settings.eyesLookingLeft.left : originalLeft), Is.LessThan(0.05f));
+            }
+        }
+
+        [Test]
+        public void PreviewHandlesMissingPosesAndSkipsEyeBonesOutsideAvatar()
+        {
+            ConfigureEyes();
+            Descriptor.CustomEyeLookSettings settings = avatar.customEyeLookSettings;
+            Quaternion originalLeft = settings.leftEye.localRotation;
+            settings.eyesLookingStraight = null;
+            settings.eyesLookingLeft = EyePose(default, default);
+            settings.rightEye = root.transform;
+            avatar.customEyeLookSettings = settings;
+            inputs[(int)Descriptor.FaceTrackingKey.EyeLookOutLeft] = 1f;
+            Quaternion originalRoot = root.transform.localRotation;
+            FaceTrackingEvaluator evaluator = Evaluate();
+            using (var preview = new FaceTrackingPreview(avatar, evaluator, () => { }))
+            {
+                preview.Apply(evaluator);
+                Assert.That(Quaternion.Angle(settings.leftEye.localRotation, originalLeft), Is.LessThan(0.05f));
+                Assert.That(root.transform.localRotation, Is.EqualTo(originalRoot));
+                Assert.That(preview.Warnings.Single(), Does.Contain("Right eye bone"));
+            }
+        }
+
         [TestCase(Descriptor.ParameterBehaviorCombineMode.Max, 0.75f)]
         [TestCase(Descriptor.ParameterBehaviorCombineMode.Min, 0.25f)]
         [TestCase(Descriptor.ParameterBehaviorCombineMode.Add, 1f)]

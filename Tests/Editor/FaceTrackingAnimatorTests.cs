@@ -65,6 +65,22 @@ namespace Vinyl.Tests
                 avatar.expressionParameters = expressions;
                 avatar.enableFaceTracking = true;
                 avatar.useAllTrackingKeys = true;
+                var leftEye = new GameObject("Left eye").transform;
+                var rightEye = new GameObject("Right eye").transform;
+                leftEye.SetParent(root.transform);
+                rightEye.SetParent(root.transform);
+                Quaternion originalEyeRotation = Quaternion.Euler(2f, 3f, 4f);
+                leftEye.localRotation = originalEyeRotation;
+                rightEye.localRotation = originalEyeRotation;
+                avatar.enableEyeLook = true;
+                avatar.customEyeLookSettings = new Descriptor.CustomEyeLookSettings
+                {
+                    leftEye = leftEye,
+                    rightEye = rightEye,
+                    eyesLookingStraight = new Descriptor.CustomEyeLookSettings.EyeRotations { left = Quaternion.identity, right = Quaternion.identity },
+                    eyesLookingRight = new Descriptor.CustomEyeLookSettings.EyeRotations { left = Quaternion.Euler(0f, 30f, 0f), right = Quaternion.Euler(0f, 30f, 0f) },
+                    eyesLookingUp = new Descriptor.CustomEyeLookSettings.EyeRotations { left = Quaternion.Euler(-20f, 0f, 0f), right = Quaternion.Euler(-20f, 0f, 0f) }
+                };
                 avatar.faceTrackingParameterBehaviors = new List<Descriptor.FaceTrackingParameterBehavior>
                 {
                     new Descriptor.FaceTrackingParameterBehavior
@@ -145,6 +161,8 @@ namespace Vinyl.Tests
                 System.Type type = typeof(NativeFaceTrackingEmulator);
                 float[] inputs = new float[FaceTrackingEvaluator.InputNames.Length];
                 inputs[(int)Descriptor.FaceTrackingKey.JawOpen] = 0.6f;
+                inputs[(int)Descriptor.FaceTrackingKey.EyeLookInLeft] = 0.6f;
+                inputs[(int)Descriptor.FaceTrackingKey.EyeLookUpRight] = 0.4f;
                 avatar.faceTrackingParameterBehaviors[0].customExpression = "JawOpen";
                 type.GetField("avatar", flags).SetValue(window, avatar);
                 type.GetField("inputs", flags).SetValue(window, inputs);
@@ -152,11 +170,23 @@ namespace Vinyl.Tests
                 type.GetMethod("StartPreview", flags).Invoke(window, null);
                 Assert.That(type.GetField("preview", flags).GetValue(window), Is.Not.Null);
                 Assert.That(animator.GetFloat("Result"), Is.EqualTo(0.6f));
+                Assert.That(Quaternion.Angle(leftEye.localRotation, Quaternion.Euler(0f, 18f, 0f)), Is.LessThan(0.05f));
+                Assert.That(Quaternion.Angle(rightEye.localRotation, Quaternion.Euler(-8f, 0f, 0f)), Is.LessThan(0.05f));
+                leftEye.localRotation = Quaternion.identity;
+                rightEye.localRotation = Quaternion.identity;
+                yield return null;
+                yield return null;
+                Assert.That(Quaternion.Angle(leftEye.localRotation, Quaternion.Euler(0f, 18f, 0f)), Is.LessThan(0.05f), "Gaze must be reapplied by the Play mode updater.");
+                Assert.That(Quaternion.Angle(rightEye.localRotation, Quaternion.Euler(-8f, 0f, 0f)), Is.LessThan(0.05f));
                 type.GetMethod("ResetInputs", flags).Invoke(window, null);
                 Assert.That(inputs, Is.All.EqualTo(0f));
                 Assert.That(animator.GetFloat("Result"), Is.Zero);
+                Assert.That(Quaternion.Angle(leftEye.localRotation, Quaternion.identity), Is.LessThan(0.05f));
+                Assert.That(Quaternion.Angle(rightEye.localRotation, Quaternion.identity), Is.LessThan(0.05f));
                 type.GetMethod("StopPreview", flags).Invoke(window, null);
                 Assert.That(animator.GetFloat("Result"), Is.EqualTo(0.2f));
+                Assert.That(Quaternion.Angle(leftEye.localRotation, originalEyeRotation), Is.LessThan(0.05f));
+                Assert.That(Quaternion.Angle(rightEye.localRotation, originalEyeRotation), Is.LessThan(0.05f));
             }
             finally
             {

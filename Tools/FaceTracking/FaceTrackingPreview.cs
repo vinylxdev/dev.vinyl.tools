@@ -23,6 +23,27 @@ namespace Vinyl.FaceTracking
             internal float Original;
         }
 
+        private sealed class Eye
+        {
+            internal Transform Bone;
+            internal string Path;
+            internal bool bIsLeft;
+            internal Quaternion Original;
+            internal Quaternion Straight;
+            internal Quaternion Up;
+            internal Quaternion Down;
+            internal Quaternion Left;
+            internal Quaternion Right;
+
+            internal Quaternion Look(Vector2 direction)
+            {
+                Quaternion horizontal = Quaternion.Slerp(Straight, direction.x < 0f ? Left : Right, Mathf.Abs(direction.x));
+                Quaternion vertical = Quaternion.Slerp(Straight, direction.y < 0f ? Down : Up, Mathf.Abs(direction.y));
+                // Combine both offsets relative to the configured neutral pose.
+                return horizontal * Quaternion.Inverse(Straight) * vertical;
+            }
+        }
+
         private sealed class Parameter
         {
             internal Animator Animator;
@@ -108,6 +129,7 @@ namespace Vinyl.FaceTracking
 
         private readonly Descriptor descriptor;
         private readonly List<Shape> shapes = new List<Shape>();
+        private readonly List<Eye> eyes = new List<Eye>();
         private readonly Dictionary<string, List<Parameter>> parameters = new Dictionary<string, List<Parameter>>(StringComparer.Ordinal);
         private readonly HashSet<string> forwarded = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> controlledParameters = new HashSet<string>(StringComparer.Ordinal);
@@ -147,6 +169,13 @@ namespace Vinyl.FaceTracking
                     driver.hideFlags = HideFlags.HideAndDontSave;
                     AnimationMode.StartAnimationMode(driver);
                 }
+                if (descriptor.enableEyeLook
+                    && descriptor.customEyeLookSettings.eyeGazeMode != Descriptor.CustomEyeLookSettings.EyeGazeMode.FaceTracking)
+                {
+                    AddEye(descriptor.customEyeLookSettings.leftEye, true);
+                    AddEye(descriptor.customEyeLookSettings.rightEye, false);
+                }
+
                 var renderers = new HashSet<SkinnedMeshRenderer>();
                 var paths = new HashSet<string>(StringComparer.Ordinal);
                 if (descriptor.faceTrackingMeshes != null)
@@ -215,6 +244,55 @@ namespace Vinyl.FaceTracking
             }
         }
 
+        private void AddEye(Transform bone, bool bIsLeft)
+        {
+            string label = bIsLeft ? "Left" : "Right";
+            if (bone == null)
+            {
+                Warnings.Add(label + " eye bone is not configured in the avatar's Eye Look settings.");
+                return;
+            }
+
+            if (bone == descriptor.transform || !bone.IsChildOf(descriptor.transform))
+            {
+                Warnings.Add(label + " eye bone must be a child of the avatar and was skipped.");
+                return;
+            }
+
+            if (eyes.Exists(eye => eye.Bone == bone))
+            {
+                Warnings.Add("Both eyes use the same bone; the duplicate was skipped.");
+                return;
+            }
+
+            Descriptor.CustomEyeLookSettings settings = descriptor.customEyeLookSettings;
+            Quaternion straight = EyeRotation(settings.eyesLookingStraight, bIsLeft, bone.localRotation);
+            eyes.Add(new Eye
+            {
+                Bone = bone,
+                Path = AnimationUtility.CalculateTransformPath(bone, descriptor.transform),
+                bIsLeft = bIsLeft,
+                Original = bone.localRotation,
+                Straight = straight,
+                Up = EyeRotation(settings.eyesLookingUp, bIsLeft, straight),
+                Down = EyeRotation(settings.eyesLookingDown, bIsLeft, straight),
+                Left = EyeRotation(settings.eyesLookingLeft, bIsLeft, straight),
+                Right = EyeRotation(settings.eyesLookingRight, bIsLeft, straight)
+            });
+        }
+
+        private static Quaternion EyeRotation(Descriptor.CustomEyeLookSettings.EyeRotations rotations, bool bIsLeft, Quaternion fallback)
+        {
+            if (rotations == null)
+            {
+                return fallback;
+            }
+
+            Quaternion rotation = bIsLeft ? rotations.left : rotations.right;
+            float magnitude = Quaternion.Dot(rotation, rotation);
+            return magnitude > 0f && !float.IsInfinity(magnitude) ? rotation.normalized : fallback;
+        }
+
         internal void Apply(FaceTrackingEvaluator evaluator)
         {
             if (bIsDisposed || descriptor == null)
@@ -272,6 +350,27 @@ namespace Vinyl.FaceTracking
                             new PropertyModification { target = shape.Renderer, propertyPath = property, value = shape.Original.ToString(CultureInfo.InvariantCulture) }, true);
                     }
                     shape.Renderer.SetBlendShapeWeight(shape.Index, value * 100f);
+                }
+
+                foreach (Eye eye in eyes)
+                {
+                    if (eye.Bone == null)
+                    {
+                        continue;
+                    }
+
+                    if (driver != null)
+                    {
+                        for (int i = 0; i < 4; i++)
+                        {
+                            string property = "m_LocalRotation." + "xyzw"[i];
+                            AnimationMode.AddPropertyModification(
+                                EditorCurveBinding.FloatCurve(eye.Path, typeof(Transform), property),
+                                new PropertyModification { target = eye.Bone, propertyPath = property, value = eye.Original[i].ToString(CultureInfo.InvariantCulture) }, true);
+                        }
+                    }
+
+                    eye.Bone.localRotation = eye.Look(eye.bIsLeft ? evaluator.LeftEyeLook : evaluator.RightEyeLook);
                 }
             }
             finally
@@ -398,6 +497,14 @@ namespace Vinyl.FaceTracking
                 if (shape.Renderer != null && shape.Renderer.sharedMesh == shape.Mesh)
                 {
                     shape.Renderer.SetBlendShapeWeight(shape.Index, shape.Original);
+                }
+            }
+
+            foreach (Eye eye in eyes)
+            {
+                if (eye.Bone != null)
+                {
+                    eye.Bone.localRotation = eye.Original;
                 }
             }
         }
